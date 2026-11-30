@@ -1,4 +1,5 @@
-// 快手极速版 (kpn=NEBULA) - 去视频广告 v4 (全端点版)
+// 快手极速版 (kpn=NEBULA) - 去视频广告 v5 (全端点版)
+// 2026-11-30: 新增 episode/page、rest/e/*\/diverse/ad 变体匹配
 // Loon Script (新语法 Script API), JS / ES5
 // 设计: 只做局部字符串手术, 绝不整包 JSON.parse/stringify (响应含 19 位 int64,
 //       整包 round-trip 会损坏 photo_id 导致拉流失败)。
