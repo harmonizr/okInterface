@@ -1,18 +1,17 @@
-#!name=快手极速版去视频广告
-#!desc= 快手极速版 (kpn=NEBULA) - 去视频广告 v5 (全端点版)
-#!date=2026-11-30
 # ============================================================
-# 快手极速版 (kpn=NEBULA) - 去视频广告 v5 (全端点版)
+# 快手极速版 (kpn=NEBULA) - 去视频广告 v6 (全端点版)
 # Loon 插件: ks_lite_no_ads.lpx
-# 脚本从仓库远程拉取 (Loon 重载后自动更新缓存):
+# 脚本从仓库远程拉取 (Loon 重载后自动刷新缓存):
 #   https://raw.githubusercontent.com/harmonizr/okInterface/refs/heads/master/ks_lite_ad.js
-# 2026-11-30 HAR1069 实测:
-#   - 广告视频下发: rest/e/*\/diverse/ad, rest/e/neo/mixed/ad      -> feeds 清空
-#   - 短剧流混插开关: rest/miniSeries/n/iaa/scheme                  -> mixedAd/fullMixed 关
-#   - 看广告解锁入口: rest/miniSeries/n/commercial/iaa/panel       -> canAccessAds 关
-#   - 剧集流广告配置: episode/(scroll|page)                          -> insertAdInfo 等清除
-#   - 开屏广告: rest/nebula/ad/splashAd                             -> ads 清空
-# 注意: 不使用 reject 规则 (拦截广告管线会触发服务端风控 result:11 导致播放失败)
+# 2026-11-30 HAR1072 实测:
+#   - 主信息流(发现页/热门) feed/hotFast, feed/hot/precache 等
+#       feeds 数组里只删带顶层 "ad" 键的广告条目, 正常视频全保留
+#   - 广告视频本体 rest/e/*\/diverse/ad, rest/e/neo/mixed/ad  -> feeds 清空
+#   - 短剧流混插开关 iaa/scheme (base64 mixedAd/fullMixed)     -> 关
+#   - 看广告解锁入口 commercial/iaa/panel                     -> canAccessAds 关
+#   - 剧集流广告配置 episode/(scroll|page)                     -> insertAdInfo 等清除
+#   - 开屏广告 rest/nebula/ad/splashAd                         -> ads 清空
+# 不使用 reject 规则 (拦截广告管线会触发服务端风控 result:11 导致播放失败)
 # [MITM] 用通配覆盖 az1/az2/az3 等 failover 域
 # ============================================================
 
@@ -20,4 +19,4 @@
 hostname = *.ksapisrv.com, api.e.kuaishou.cn
 
 [Script]
-response if ${url} ~= /rest\/(nebula\/(ad\/splash|tube\/standard\/serial\/episode\/(scroll|page))|e\/(neo\/mixed\/ad|[a-z0-9]+\/diverse\/ad)|miniSeries\/n\/(iaa\/scheme|commercial\/iaa\/panel))/ then script("https://raw.githubusercontent.com/harmonizr/okInterface/refs/heads/master/ks_lite_ad.js") with tag="KS-Lite Ad-Remove", requires_body=true, timeout=30
+response if ${url} ~= /rest\/(nebula\/(ad\/splash|tube\/standard\/serial\/episode\/(scroll|page)|feed\/)|e\/(neo\/mixed\/ad|[a-z0-9]+\/diverse\/ad)|miniSeries\/n\/(iaa\/scheme|commercial\/iaa\/panel))/ then script("https://raw.githubusercontent.com/harmonizr/okInterface/refs/heads/master/ks_lite_ad.js") with tag="KS-Lite Ad-Remove", requires_body=true, timeout=30

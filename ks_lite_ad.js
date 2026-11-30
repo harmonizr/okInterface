@@ -1,5 +1,4 @@
-// 快手极速版 (kpn=NEBULA) - 去视频广告 v5 (全端点版)
-// 2026-11-30: 新增 episode/page、rest/e/*\/diverse/ad 变体匹配
+// 快手极速版 (kpn=NEBULA) - 去视频广告 v6 (全端点版)
 // Loon Script (新语法 Script API), JS / ES5
 // 设计: 只做局部字符串手术, 绝不整包 JSON.parse/stringify (响应含 19 位 int64,
 //       整包 round-trip 会损坏 photo_id 导致拉流失败)。
@@ -8,6 +7,7 @@
 //   *.ksapisrv.com:
 //     rest/nebula/tube/standard/serial/episode/(scroll|page)  清 insertAdInfo / IAA计时 / 商业横幅
 //     rest/nebula/ad/splashAd                                  ads -> []
+//     rest/nebula/feed/*                                       主信息流: 滤掉 feeds 里带顶层 "ad" 键的广告条目(保留正常视频)
 //   api.e.kuaishou.cn:
 //     rest/e/neo/mixed/ad            混插广告视频本体          feeds -> []
 //     rest/e/*\/diverse/ad           广告视频本体 (v2/tube等)   feeds -> []
@@ -28,7 +28,8 @@
     var isDiverseAd = /\/rest\/e\/[a-z0-9]+\/diverse\/ad/.test(url);
     var isIaaScheme = /\/rest\/miniSeries\/n\/iaa\/scheme/.test(url);
     var isCommercialPanel = /\/rest\/miniSeries\/n\/commercial\/iaa\/panel/.test(url);
-    if (!(isScroll || isSplash || isMixedAd || isDiverseAd || isIaaScheme || isCommercialPanel)) {
+    var isMainFeed = /\/rest\/nebula\/feed\//.test(url);
+    if (!(isScroll || isSplash || isMixedAd || isDiverseAd || isIaaScheme || isCommercialPanel || isMainFeed)) {
         $done({}); return;
     }
 
@@ -206,9 +207,101 @@
         return body.slice(0, v) + b64encode(JSON.stringify(res)) + body.slice(end);
     }
 
+    // 判断一个 feed 条目(对象)是否有顶层 "ad" 键 (有 = 广告视频)
+    // 只看 depth==1 的键, 嵌套对象里的 ad 字段(如 adCover)不算
+    function itemHasTopLevelAdKey(t) {
+        var depth = 0, i = 0, inStr = false, esc = false, strStart = 0;
+        for (; i < t.length; i++) {
+            var c = t.charAt(i);
+            if (inStr) {
+                if (esc) { esc = false; continue; }
+                if (c === '\\') { esc = true; continue; }
+                if (c === '"') {
+                    inStr = false;
+                    var content = t.substring(strStart + 1, i);
+                    var j = i + 1;
+                    while (j < t.length && (t.charAt(j) === ' ' || t.charAt(j) === '\t' || t.charAt(j) === '\n')) j++;
+                    if (j < t.length && t.charAt(j) === ':' && depth === 1 && content === 'ad') return true;
+                }
+                continue;
+            }
+            if (c === '"') { inStr = true; strStart = i; }
+            else if (c === '{') { depth++; }
+            else if (c === '}') { depth--; }
+        }
+        return false;
+    }
+
+    // 从 body 里所有 "feeds":[...] 数组中, 删除带顶层 "ad" 键的广告条目, 保留正常视频
+    // 未删除任何条目时原样返回 (字节不动, 不误伤)
+    function stripAdFeedItems(body) {
+        var key = '"feeds"';
+        var idxs = [], i = 0;
+        for (;;) {
+            i = body.indexOf(key, i);
+            if (i < 0) break;
+            if (i + 7 < body.length && body.charAt(i + 7) === ':') idxs.push(i);
+            i += 1;
+        }
+        var out = body;
+        for (var k = idxs.length - 1; k >= 0; k--) {
+            var v = idxs[k] + 8;
+            while (v < out.length && (out.charAt(v) === ' ' || out.charAt(v) === '\t' || out.charAt(v) === '\n')) v++;
+            if (out.charAt(v) !== '[') continue;   // 值不是数组, 跳过
+            var arrStart = v, pos = v + 1, closeIdx = -1;
+            var kept = [];
+            for (;;) {
+                while (pos < out.length) {
+                    var c0 = out.charAt(pos);
+                    if (c0 === ' ' || c0 === '\t' || c0 === '\n') { pos++; } else break;
+                }
+                var c = out.charAt(pos);
+                if (c === ']') { closeIdx = pos; pos++; break; }
+                if (c === '{') {
+                    var end = valueEnd(out, pos);
+                    if (end < 0) return body;
+                    var elem = out.substring(pos, end);
+                    if (!itemHasTopLevelAdKey(elem)) kept.push(elem);
+                    pos = end;
+                } else if (c === '[') {
+                    var end2 = valueEnd(out, pos);
+                    if (end2 < 0) return body;
+                    kept.push(out.substring(pos, end2));
+                    pos = end2;
+                } else {
+                    var j = pos;
+                    for (; j < out.length; j++) {
+                        var cc = out.charAt(j);
+                        if (cc === ',' || cc === ']') break;
+                    }
+                    kept.push(out.substring(pos, j));
+                    pos = j;
+                }
+                var j2 = pos;
+                while (j2 < out.length) {
+                    var c2 = out.charAt(j2);
+                    if (c2 === ' ' || c2 === '\t' || c2 === '\n') { j2++; } else break;
+                }
+                if (j2 < out.length && out.charAt(j2) === ',') { pos = j2 + 1; continue; }
+                else {
+                    if (j2 < out.length && out.charAt(j2) === ']') closeIdx = j2;
+                    pos = j2;
+                    break;
+                }
+            }
+            if (closeIdx < 0) continue;
+            out = out.substring(0, arrStart) + '[' + kept.join(',') + ']' + out.substring(closeIdx + 1);
+        }
+        return out;
+    }
+
     // ---------- 执行 ----------
     var body = $response.body;
 
+    if (isMainFeed) {
+        // 主信息流(发现页/热门): 滤掉 feeds 里的广告条目, 保留正常视频
+        body = stripAdFeedItems(body);
+    }
     if (isScroll) {
         body = replaceJsonValue(body, 'adTubeInnerTitleConfig', '{}');
         body = replaceJsonValue(body, 'verticalTubeIaaAdTime', '0');
