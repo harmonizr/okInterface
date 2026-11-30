@@ -4,14 +4,14 @@
 //       整包 round-trip 会损坏 photo_id 导致拉流失败)。
 //
 // 处理端点 (按 URL 分发):
-//   az2-api.ksapisrv.com:
-//     rest/nebula/tube/standard/serial/episode/scroll  清 insertAdInfo / IAA计时 / 商业横幅
-//     rest/nebula/ad/splashAd                          ads -> []
+//   *.ksapisrv.com:
+//     rest/nebula/tube/standard/serial/episode/(scroll|page)  清 insertAdInfo / IAA计时 / 商业横幅
+//     rest/nebula/ad/splashAd                                  ads -> []
 //   api.e.kuaishou.cn:
-//     rest/e/neo/mixed/ad        混插广告视频本体      feeds -> []
-//     rest/e/v2/diverse/ad       广告视频本体          data.feeds -> []
+//     rest/e/neo/mixed/ad            混插广告视频本体          feeds -> []
+//     rest/e/*\/diverse/ad           广告视频本体 (v2/tube等)   feeds -> []
 //     rest/miniSeries/n/iaa/scheme          adScheme(base64) mixedAd/fullMixed -> false
-//     rest/miniSeries/n/commercial/iaa/panel  看广告解锁入口  adsInfo.canAccessAds -> false
+//     rest/miniSeries/n/commercial/iaa/panel  看广告解锁入口   adsInfo.canAccessAds -> false
 // 未命中/异常: 原样放行
 
 (function () {
@@ -21,10 +21,10 @@
         $done({}); return;
     }
     var url = $request.url || "";
-    var isScroll = /rest\/nebula\/tube\/standard\/serial\/episode\/scroll/.test(url);
+    var isScroll = /rest\/nebula\/tube\/standard\/serial\/episode\/(scroll|page)/.test(url);
     var isSplash = /rest\/nebula\/ad\/splash/.test(url);
     var isMixedAd = /\/rest\/e\/neo\/mixed\/ad/.test(url);
-    var isDiverseAd = /\/rest\/e\/v2\/diverse\/ad/.test(url);
+    var isDiverseAd = /\/rest\/e\/[a-z0-9]+\/diverse\/ad/.test(url);
     var isIaaScheme = /\/rest\/miniSeries\/n\/iaa\/scheme/.test(url);
     var isCommercialPanel = /\/rest\/miniSeries\/n\/commercial\/iaa\/panel/.test(url);
     if (!(isScroll || isSplash || isMixedAd || isDiverseAd || isIaaScheme || isCommercialPanel)) {
