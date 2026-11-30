@@ -3,9 +3,11 @@
 # Loon 插件: ks_lite_no_ads.lpx
 # 脚本从仓库远程拉取 (Loon 重载后自动刷新缓存):
 #   https://raw.githubusercontent.com/harmonizr/okInterface/refs/heads/master/ks_lite_ad.js
-# 2026-11-30 HAR1072 实测:
+# 2026-11-30 HAR1072/1073 实测:
 #   - 主信息流(发现页/热门) feed/hotFast, feed/hot/precache 等
 #       feeds 数组里只删带顶层 "ad" 键的广告条目, 正常视频全保留
+#   - 搜索流 rest/nebula/search/* (search/chunk/new 等, 流式多 JSON 文档)
+#       mixFeeds/feeds 数组里只删带顶层 "ad" 键的广告条目
 #   - 广告视频本体 rest/e/*\/diverse/ad, rest/e/neo/mixed/ad  -> feeds 清空
 #   - 短剧流混插开关 iaa/scheme (base64 mixedAd/fullMixed)     -> 关
 #   - 看广告解锁入口 commercial/iaa/panel                     -> canAccessAds 关
@@ -19,4 +21,4 @@
 hostname = *.ksapisrv.com, api.e.kuaishou.cn
 
 [Script]
-response if ${url} ~= /rest\/(nebula\/(ad\/splash|tube\/standard\/serial\/episode\/(scroll|page)|feed\/)|e\/(neo\/mixed\/ad|[a-z0-9]+\/diverse\/ad)|miniSeries\/n\/(iaa\/scheme|commercial\/iaa\/panel))/ then script("https://raw.githubusercontent.com/harmonizr/okInterface/refs/heads/master/ks_lite_ad.js") with tag="KS-Lite Ad-Remove", requires_body=true, timeout=30
+response if ${url} ~= /rest\/(nebula\/(ad\/splash|tube\/standard\/serial\/episode\/(scroll|page)|feed\/|search\/)|e\/(neo\/mixed\/ad|[a-z0-9]+\/diverse\/ad)|miniSeries\/n\/(iaa\/scheme|commercial\/iaa\/panel))/ then script("https://raw.githubusercontent.com/harmonizr/okInterface/refs/heads/master/ks_lite_ad.js") with tag="KS-Lite Ad-Remove", requires_body=true, timeout=30

@@ -29,7 +29,8 @@
     var isIaaScheme = /\/rest\/miniSeries\/n\/iaa\/scheme/.test(url);
     var isCommercialPanel = /\/rest\/miniSeries\/n\/commercial\/iaa\/panel/.test(url);
     var isMainFeed = /\/rest\/nebula\/feed\//.test(url);
-    if (!(isScroll || isSplash || isMixedAd || isDiverseAd || isIaaScheme || isCommercialPanel || isMainFeed)) {
+    var isSearchFeed = /\/rest\/nebula\/search\//.test(url);
+    if (!(isScroll || isSplash || isMixedAd || isDiverseAd || isIaaScheme || isCommercialPanel || isMainFeed || isSearchFeed)) {
         $done({}); return;
     }
 
@@ -232,20 +233,25 @@
         return false;
     }
 
-    // 从 body 里所有 "feeds":[...] 数组中, 删除带顶层 "ad" 键的广告条目, 保留正常视频
+    // 判定: 条目文本内含任意 "ad" 对象 (顶层或嵌套 feed.ad / feeds[].ad) => 广告卡片
+    var AD_OBJ_RE = /"ad"\s*:\s*\{/;
+    function itemIsAdCard(t) { return AD_OBJ_RE.test(t); }
+
+    // 从 body 里所有 "keyName":[...] 数组中, 删除 pred(elem) 为真的广告条目, 保留正常视频
     // 未删除任何条目时原样返回 (字节不动, 不误伤)
-    function stripAdFeedItems(body) {
-        var key = '"feeds"';
+    function stripAdItemsInArray(body, keyName, pred) {
+        var key = '"' + keyName + '"';
+        var keyLen = key.length;
         var idxs = [], i = 0;
         for (;;) {
             i = body.indexOf(key, i);
             if (i < 0) break;
-            if (i + 7 < body.length && body.charAt(i + 7) === ':') idxs.push(i);
+            if (i + keyLen < body.length && body.charAt(i + keyLen) === ':') idxs.push(i);
             i += 1;
         }
         var out = body;
         for (var k = idxs.length - 1; k >= 0; k--) {
-            var v = idxs[k] + 8;
+            var v = idxs[k] + keyLen + 1;
             while (v < out.length && (out.charAt(v) === ' ' || out.charAt(v) === '\t' || out.charAt(v) === '\n')) v++;
             if (out.charAt(v) !== '[') continue;   // 值不是数组, 跳过
             var arrStart = v, pos = v + 1, closeIdx = -1;
@@ -261,7 +267,7 @@
                     var end = valueEnd(out, pos);
                     if (end < 0) return body;
                     var elem = out.substring(pos, end);
-                    if (!itemHasTopLevelAdKey(elem)) kept.push(elem);
+                    if (!pred(elem)) kept.push(elem);
                     pos = end;
                 } else if (c === '[') {
                     var end2 = valueEnd(out, pos);
@@ -295,12 +301,47 @@
         return out;
     }
 
+    // 主信息流/搜索: 同时处理 "feeds" 和 "mixFeeds" 两种数组键, 用给定 pred 判定广告条目
+    function stripAllAdArrays(body, pred) {
+        body = stripAdItemsInArray(body, 'feeds', pred);
+        body = stripAdItemsInArray(body, 'mixFeeds', pred);
+        return body;
+    }
+
+    // 校验 body 是 1 个或多个完整 JSON 文档 (搜索接口是流式多文档拼接)
+    function validateJsonDocs(text) {
+        var depth = 0, inStr = false, esc = false, i = 0, docStart = 0, docs = 0;
+        for (; i < text.length; i++) {
+            var c = text.charAt(i);
+            if (inStr) {
+                if (esc) { esc = false; }
+                else if (c === '\\') { esc = true; }
+                else if (c === '"') { inStr = false; }
+                continue;
+            }
+            if (c === '"') { inStr = true; }
+            else if (c === '{') { if (depth === 0) docStart = i; depth++; }
+            else if (c === '}') {
+                depth--;
+                if (depth === 0) {
+                    try { JSON.parse(text.substring(docStart, i + 1)); docs++; }
+                    catch (e) { return false; }
+                }
+            }
+        }
+        return docs > 0;
+    }
+
     // ---------- 执行 ----------
     var body = $response.body;
 
     if (isMainFeed) {
-        // 主信息流(发现页/热门): 滤掉 feeds 里的广告条目, 保留正常视频
-        body = stripAdFeedItems(body);
+        // 主信息流(发现页/热门): 广告在条目顶层, 用顶层 "ad" 键判定, 保守不误删嵌套广告元数据
+        body = stripAllAdArrays(body, itemHasTopLevelAdKey);
+    }
+    if (isSearchFeed) {
+        // 搜索流: 广告卡片把 "ad" 对象嵌在 feed.ad / feeds[].ad, 用"卡片内含 ad 对象"判定
+        body = stripAllAdArrays(body, itemIsAdCard);
     }
     if (isScroll) {
         body = replaceJsonValue(body, 'adTubeInnerTitleConfig', '{}');
@@ -341,9 +382,8 @@
         body = replaceJsonValue(body, 'adsInfo', '{"canAccessAds":false}');
     }
 
-    try {
-        JSON.parse(body);
-    } catch (e) {
+    // 校验: 搜索接口是流式多 JSON 文档拼接, 用多文档校验; 单文档端点同样通过
+    if (!validateJsonDocs(body)) {
         $done({});
         return;
     }
