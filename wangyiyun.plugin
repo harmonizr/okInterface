@@ -146,4 +146,4 @@ http-response ^https?:\/\/(ipv4|interface\d?)\.music\.163\.com\/x?e?api\/user\/f
 
 http-request ^https?:\/\/music\.163\.com\/wyy-settings script-path=https://raw.githubusercontent.com/Yu9191/NeteasemusicAd/main/wyyad.js, timeout=20, tag=去广告设置页, argument=LogLevel={LogLevel}
 [MitM]
-hostname = interface*.music.163.com, ipv4.music.163.com
+hostname = music.163.com, ipv4.music.163.com, interface.music.163.com, interface*.music.163.com
